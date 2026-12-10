@@ -1,0 +1,15 @@
+{
+  "name": "cobol-iso8583-ton-bridge",
+  "version": "1.0.0",
+  "description": "ISO 8583 payment switch backed by GnuCOBOL fixed-point clearing and TON settlement batching",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "pos": "node src/pos-sim.js",
+    "settle": "node src/ton-relayer.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
