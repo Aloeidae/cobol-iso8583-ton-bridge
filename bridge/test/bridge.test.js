@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import {
   luhnCheck,
@@ -8,10 +10,17 @@ import {
   serializeCobolRequest,
 } from '../src/cobol-runner.js';
 import { decodeIso8583, encodeIso8583, frameMessage } from '../src/iso8583.js';
-import { createSwitchCore } from '../src/server.js';
-import { buildHighloadBatch, dispatchBatch, isValidTonAddress } from '../src/ton-relayer.js';
+import { sendIsoMessage } from '../src/pos-sim.js';
+import { createSwitchCore, startSwitchServers } from '../src/server.js';
+import {
+  buildHighloadBatch,
+  dispatchBatch,
+  formatNanoton,
+  isValidTonAddress,
+} from '../src/ton-relayer.js';
 
 const TEST_TON_ADDR = 'EQD__________________________________________0vo';
+const COBOL_BIN = resolve(import.meta.dirname, '../../cobol/bin/iso-switch');
 
 test('encodes and decodes ISO 8583 messages with LLVAR and LLLVAR fields', () => {
   const encoded = encodeIso8583('0200', {
@@ -155,4 +164,73 @@ test('processes framed ISO 8583 request through switch core and settles batch', 
   const settled = await core.settleAll('dry-run');
   assert.equal(settled.batchCount, 1);
   assert.equal(settled.results[0].batch.totalNanoton, '19540000000');
+
+  const secondSettle = await core.settleAll('dry-run');
+  assert.equal(secondSettle.batchCount, 0);
+});
+
+test('formats large nanoton values without floating-point precision loss', () => {
+  assert.equal(formatNanoton(19540000000n), '19.540000000');
+  assert.equal(formatNanoton('9007199254740993123456789'), '9007199254740993.123456789');
+});
+
+test('matches GnuCOBOL binary output identically against JS reference engine', { skip: !existsSync(COBOL_BIN) }, () => {
+  const sample = [
+    { mti: '0200', pan: '4111111111111111', amountCents: 10000, mcc: '5411', rrn: 'RRN000000010', tonAddress: TEST_TON_ADDR },
+    { mti: '0100', pan: '5500000000000004', amountCents: 24999, mcc: '5999', rrn: 'RRN000000011', tonAddress: TEST_TON_ADDR },
+    { mti: '0200', pan: '4111111111111112', amountCents: 5000, mcc: '5411', rrn: 'RRN000000012', tonAddress: TEST_TON_ADDR },
+    { mti: '0200', pan: '4111111111111111', amountCents: 5000, mcc: '7995', rrn: 'RRN000000013', tonAddress: TEST_TON_ADDR },
+    { mti: '0200', pan: '4111111111111111', amountCents: 600000, mcc: '5411', rrn: 'RRN000000014', tonAddress: TEST_TON_ADDR },
+  ];
+
+  const cobolRes = processBatch(sample, { cobolBin: COBOL_BIN });
+  const jsRes = processBatch(sample, { engine: 'js' });
+
+  assert.equal(cobolRes.engine, 'gnucobol');
+  assert.equal(jsRes.engine, 'js-reference');
+  assert.deepEqual(cobolRes.records, jsRes.records);
+});
+
+test('processes live TCP ISO 8583 frame and settles via HTTP endpoint', async (t) => {
+  const srv = await startSwitchServers({ tcpPort: 0, httpPort: 0 });
+  try {
+    let posRes;
+    try {
+      posRes = await sendIsoMessage({
+        port: srv.tcpPort,
+        mti: '0200',
+        fields: {
+          2: '4111111111111111',
+          3: '000000',
+          4: '000000010000',
+          11: '000007',
+          18: '5411',
+          37: 'RRN000000007',
+          41: 'POS00001',
+          42: 'MERCH0000000001',
+          48: TEST_TON_ADDR,
+          49: '840',
+        },
+      });
+    } catch (err) {
+      if (err.code === 'EACCES') {
+        t.skip('Loopback TCP sockets are restricted in this environment');
+        return;
+      }
+      throw err;
+    }
+
+    assert.equal(posRes.mti, '0210');
+    assert.equal(posRes.fields[39], '00');
+
+    const settleRes = await fetch(`http://127.0.0.1:${srv.httpPort}/settle`, {
+      method: 'POST',
+    });
+    assert.equal(settleRes.status, 200);
+    const body = await settleRes.json();
+    assert.equal(body.batchCount, 1);
+    assert.equal(body.results[0].batch.totalNanoton, '19540000000');
+  } finally {
+    await srv.close();
+  }
 });

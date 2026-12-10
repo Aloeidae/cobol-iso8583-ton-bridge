@@ -1,4 +1,5 @@
 import { createConnection } from 'node:net';
+import { pathToFileURL } from 'node:url';
 import { decodeIso8583, encodeIso8583, frameMessage } from './iso8583.js';
 
 export function sendIsoMessage({ host = '127.0.0.1', port = 8583, mti, fields }) {
@@ -24,7 +25,8 @@ export function sendIsoMessage({ host = '127.0.0.1', port = 8583, mti, fields })
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('pos-sim.js')) {
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
   const args = process.argv.slice(2);
   const getArg = (flag, fallback) => {
     const i = args.indexOf(flag);

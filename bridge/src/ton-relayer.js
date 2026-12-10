@@ -1,9 +1,19 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 // TON Highload Wallet v3 allows up to 254 outbound messages per batch.
 const HIGHLOAD_MAX_TRANSFERS = 254;
 const TON_ADDRESS_RE = /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/;
+
+export function formatNanoton(nanoton) {
+  const val = BigInt(nanoton);
+  const sign = val < 0n ? '-' : '';
+  const abs = val < 0n ? -val : val;
+  const whole = abs / 1000000000n;
+  const frac = (abs % 1000000000n).toString().padStart(9, '0');
+  return `${sign}${whole}.${frac}`;
+}
 
 export function isValidTonAddress(addr) {
   return TON_ADDRESS_RE.test(String(addr || '').trim());
@@ -36,7 +46,7 @@ export function buildHighloadBatch(settlementRecords, options = {}) {
     destination: item.destination,
     merchantId: item.merchantId,
     amountNanoton: item.amountNanoton.toString(),
-    amountTon: (Number(item.amountNanoton) / 1e9).toFixed(9),
+    amountTon: formatNanoton(item.amountNanoton),
     netCents: item.netCents,
     txCount: item.txCount,
     comment: `ISO8583-SETTLE:${item.merchantId}:${item.txCount}`,
@@ -60,7 +70,7 @@ export function buildHighloadBatch(settlementRecords, options = {}) {
       network: options.network || 'testnet',
       transferCount: slice.length,
       totalNanoton: totalNanoton.toString(),
-      totalTon: (Number(totalNanoton) / 1e9).toFixed(9),
+      totalTon: formatNanoton(totalNanoton),
       payloadHash,
       transfers: slice,
     });
@@ -126,7 +136,8 @@ export async function dispatchBatch(batch, options = {}) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('ton-relayer.js')) {
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
   const args = process.argv.slice(2);
   const inputIdx = args.indexOf('--input');
   const outIdx = args.indexOf('--out');

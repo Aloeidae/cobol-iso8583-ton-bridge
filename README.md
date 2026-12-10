@@ -1,5 +1,7 @@
 # cobol-iso8583-ton-bridge
 
+[![CI](https://github.com/Aloeidae/cobol-iso8583-ton-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Aloeidae/cobol-iso8583-ton-bridge/actions/workflows/ci.yml)
+
 An ISO 8583 payment switch backed by GnuCOBOL fixed-point clearing (`COMP-3`) and a TON Highload Wallet v3 settlement batcher.
 
 [Quick Start](#quick-start) | [How It Works](#how-it-works) | [Ports & Endpoints](#ports--endpoints) | [CLI & Env Vars](#cli--env-vars) | [Repo Map](#repo-map)

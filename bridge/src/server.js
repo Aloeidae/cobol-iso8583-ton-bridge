@@ -1,8 +1,11 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
+import { pathToFileURL } from 'node:url';
 import { processBatch } from './cobol-runner.js';
 import { decodeIso8583, encodeIso8583, frameMessage } from './iso8583.js';
 import { buildHighloadBatch, dispatchBatch } from './ton-relayer.js';
+
+const MAX_ISO_FRAME_BYTES = 4096;
 
 export function createSwitchCore(options = {}) {
   const ledger = [];
@@ -35,6 +38,7 @@ export function createSwitchCore(options = {}) {
     ledger.push({
       ...rec,
       engine,
+      settled: false,
       timestamp: new Date().toISOString(),
     });
 
@@ -53,13 +57,17 @@ export function createSwitchCore(options = {}) {
   }
 
   async function settleAll(mode = 'dry-run') {
-    const batches = buildHighloadBatch(ledger);
+    const pending = ledger.filter((rec) => !rec.settled && rec.respCode === '00');
+    const batches = buildHighloadBatch(pending);
     const receipts = [];
     for (const batch of batches) {
       receipts.push({
         batch,
         receipt: await dispatchBatch(batch, { mode }),
       });
+    }
+    for (const rec of pending) {
+      rec.settled = true;
     }
     return { batchCount: receipts.length, results: receipts };
   }
@@ -81,6 +89,10 @@ export function startSwitchServers(options = {}) {
       buffer = Buffer.concat([buffer, chunk]);
       while (buffer.length >= 2) {
         const msgLen = buffer.readUInt16BE(0);
+        if (msgLen === 0 || msgLen > MAX_ISO_FRAME_BYTES) {
+          socket.destroy();
+          return;
+        }
         if (buffer.length < 2 + msgLen) break;
 
         const payload = buffer.subarray(2, 2 + msgLen).toString('ascii');
@@ -89,7 +101,7 @@ export function startSwitchServers(options = {}) {
         try {
           const response = handleIsoFrame(payload);
           socket.write(frameMessage(response));
-        } catch (err) {
+        } catch {
           const fallback = encodeIso8583('0210', { 39: '30' });
           socket.write(frameMessage(fallback));
         }
@@ -141,8 +153,15 @@ export function startSwitchServers(options = {}) {
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('server.js')) {
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
   const srv = await startSwitchServers();
   console.log(`ISO 8583 TCP switch listening on 127.0.0.1:${srv.tcpPort}`);
   console.log(`HTTP settlement API listening on http://127.0.0.1:${srv.httpPort}`);
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.on(sig, async () => {
+      await srv.close();
+      process.exit(0);
+    });
+  }
 }
