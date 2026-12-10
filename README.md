@@ -4,7 +4,14 @@
 
 An ISO 8583 payment switch backed by GnuCOBOL fixed-point clearing (`COMP-3`) and a TON Highload Wallet v3 settlement batcher.
 
-[Quick Start](#quick-start) | [How It Works](#how-it-works) | [Ports & Endpoints](#ports--endpoints) | [CLI & Env Vars](#cli--env-vars) | [Repo Map](#repo-map)
+[Use Cases](#use-cases) | [Quick Start](#quick-start) | [How It Works](#how-it-works) | [Ports & Endpoints](#ports--endpoints) | [CLI & Env Vars](#cli--env-vars) | [Repo Map](#repo-map)
+
+## Use Cases
+
+- **Faster cross-border merchant payouts:** Card payments normally take 2-3 days to settle by bank wire. Here, COBOL handles card checks and exact fee math, while net payouts go out together in one TON Highload Wallet batch.
+- **Card checkout to TON wallets (such as Telegram Mini Apps):** Customers pay with a regular debit or credit card, and the merchant's TON address rides along in `DE 48` so settled funds land straight in their TON wallet.
+- **Local ISO 8583 test bench:** Developers can simulate card swipes, invalid card declines (`14`), blocked merchant categories (`57`), and over-limit declines (`51`) over TCP without needing a live card processor.
+- **Fee and rounding verification:** Because the GnuCOBOL binary and JS reference engine are parity-tested, teams can verify that modern payout services match legacy mainframe decimal math down to the last cent and nanoton.
 
 ## How It Works
 
