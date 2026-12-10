@@ -167,7 +167,7 @@
                + OUT-ACQUIRER-CENTS
            COMPUTE WS-NET-WORK = REQ-AMOUNT-CENTS - WS-TOTAL-FEES
 
-      *    1 TON = 1,000,000,000 nanoton.
+      *    1 GRAM (TON native coin) = 1,000,000,000 nanoton.
            IF WS-NET-WORK > 0
                COMPUTE WS-NANOTON-WORK =
                    (WS-NET-WORK * 1000000000) / TON-USD-RATE-CENTS

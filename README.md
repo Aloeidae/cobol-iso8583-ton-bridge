@@ -21,7 +21,7 @@ An ISO 8583 payment switch backed by GnuCOBOL fixed-point clearing (`COMP-3`) an
    - enforces MCC and single-transaction limits
    - computes interchange, scheme, and acquirer fees in packed decimal (`COMP-3`)
    - masks the PAN (`BIN6******LAST4`) so raw card numbers never leave the switch
-   - converts net fiat payout into nanoton
+   - converts net fiat payout into `nanoton` (the integer base unit of Gram / `GRAM`, TON's native currency: `1 GRAM = 1,000,000,000 nanoton`)
 3. The TON relayer aggregates approved merchant payouts into Highload Wallet v3 batches (up to 254 transfers per transaction) and simulates or broadcasts them to TON Testnet.
 
 > When `cobol/bin/iso-switch` is compiled with `cobc`, the bridge executes the native GnuCOBOL binary. On hosts without `cobc`, it falls back to a BigInt reference engine with identical rounding rules.
