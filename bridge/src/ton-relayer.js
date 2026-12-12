@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 // TON Highload Wallet v3 allows up to 254 outbound messages per batch.
 const HIGHLOAD_MAX_TRANSFERS = 254;
 const TON_ADDRESS_RE = /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/;
+const TON_DNS_RE = /^[a-z0-9-]{4,63}\.ton$/i;
 
 export function formatNanoton(nanoton) {
   const val = BigInt(nanoton);
@@ -16,7 +17,8 @@ export function formatNanoton(nanoton) {
 }
 
 export function isValidTonAddress(addr) {
-  return TON_ADDRESS_RE.test(String(addr || '').trim());
+  const clean = String(addr || '').trim();
+  return TON_ADDRESS_RE.test(clean) || TON_DNS_RE.test(clean);
 }
 
 export function buildHighloadBatch(settlementRecords, options = {}) {

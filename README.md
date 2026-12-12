@@ -66,8 +66,9 @@ docker run -p 8583:8583 -p 8080:8080 cobol-iso8583-ton-bridge
 
 | Service | Port | Endpoint / Protocol | Purpose |
 | --- | --- | --- | --- |
-| ISO 8583 Switch | `8583` | TCP (2-byte BE length prefix) | Receives `0100`/`0200`, returns `0110`/`0210` |
-| HTTP API | `8080` | `GET /health` | Switch status and transaction count |
+| ISO 8583 Switch | `8583` | TCP (2-byte BE length prefix) | Handles `0100`/`0200` auth/sale, `0400` reversal, `0800` echo (`94` on duplicate) |
+| HTTP API | `8080` | `GET /health` | Switch status and transaction count (unauthenticated) |
+| HTTP API | `8080` | `GET /metrics` | Prometheus metrics (`iso8583_tx_total`, pending & settled counts) |
 | HTTP API | `8080` | `GET /ledger` | Masked settlement records (no raw PANs) |
 | HTTP API | `8080` | `POST /settle` | Builds and dispatches TON Highload payout batch |
 
@@ -98,6 +99,7 @@ docker run -p 8583:8583 -p 8080:8080 cobol-iso8583-ton-bridge
 | --- | --- | --- |
 | `ISO_TCP_PORT` | `8583` | ISO 8583 TCP listener port |
 | `HTTP_PORT` | `8080` | Settlement HTTP API port |
+| `SWITCH_API_TOKEN` | unset | Optional Bearer token required for `/metrics`, `/ledger`, and `/settle` |
 | `COBOL_SWITCH_BIN` | `cobol/bin/iso-switch` | Path to compiled GnuCOBOL binary |
 | `SWITCH_ENGINE` | auto | Set to `js` to force the JS reference engine |
 | `TON_RPC_URL` | `https://testnet.toncenter.com/api/v2/jsonRPC` | TON Center JSON-RPC endpoint |

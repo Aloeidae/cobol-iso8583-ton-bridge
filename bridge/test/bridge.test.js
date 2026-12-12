@@ -230,6 +230,66 @@ test('processes live TCP ISO 8583 frame and settles via HTTP endpoint', async (t
     const body = await settleRes.json();
     assert.equal(body.batchCount, 1);
     assert.equal(body.results[0].batch.totalNanoton, '19540000000');
+
+    const metricsRes = await fetch(`http://127.0.0.1:${srv.httpPort}/metrics`);
+    assert.equal(metricsRes.status, 200);
+    const metricsText = await metricsRes.text();
+    assert.match(metricsText, /iso8583_tx_total\{resp_code="00"\} 1/);
+    assert.match(metricsText, /iso8583_settled_batches_total 1/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('handles 0800 echo, 0400 reversals, duplicate 0200 (DE39=94), and .ton domains', async () => {
+  assert.equal(isValidTonAddress('coffee-shop.ton'), true);
+  const core = createSwitchCore();
+
+  const echoResp = decodeIso8583(core.handleIsoFrame(encodeIso8583('0800', { 11: '000099' })));
+  assert.equal(echoResp.mti, '0810');
+  assert.equal(echoResp.fields[39], '00');
+
+  const saleFrame = encodeIso8583('0200', {
+    2: '4111111111111111',
+    3: '000000',
+    4: '000000010000',
+    11: '000101',
+    18: '5411',
+    37: 'RRN000000101',
+    41: 'POS00001',
+    42: 'MERCH_CAFE_01',
+    48: 'coffee-shop.ton',
+    49: '840',
+  });
+  assert.equal(decodeIso8583(core.handleIsoFrame(saleFrame)).fields[39], '00');
+  assert.equal(decodeIso8583(core.handleIsoFrame(saleFrame)).fields[39], '94');
+
+  const revFrame = encodeIso8583('0400', {
+    4: '000000010000',
+    11: '000101',
+    37: 'RRN000000101',
+  });
+  const revResp = decodeIso8583(core.handleIsoFrame(revFrame));
+  assert.equal(revResp.mti, '0410');
+  assert.equal(revResp.fields[39], '00');
+
+  const settled = await core.settleAll('dry-run');
+  assert.equal(settled.batchCount, 0);
+});
+
+test('enforces Bearer token auth on HTTP API when SWITCH_API_TOKEN is set', async () => {
+  const srv = await startSwitchServers({ tcpPort: 0, httpPort: 0, apiToken: 'bridge-secret' });
+  try {
+    const health = await fetch(`http://127.0.0.1:${srv.httpPort}/health`);
+    assert.equal(health.status, 200);
+
+    const unauth = await fetch(`http://127.0.0.1:${srv.httpPort}/ledger`);
+    assert.equal(unauth.status, 401);
+
+    const authed = await fetch(`http://127.0.0.1:${srv.httpPort}/ledger`, {
+      headers: { authorization: 'Bearer bridge-secret' },
+    });
+    assert.equal(authed.status, 200);
   } finally {
     await srv.close();
   }
